@@ -422,7 +422,7 @@ ol.how li{margin-bottom:4px}
       <ol class="how">
         <li>봉투를 받으면 <b>이름 → 금액 → 입력</b>. 키보드로는 이름 ⏎ 숫자(만원) ⏎.</li>
         <li>초록 칸에 나온 <b>번호를 봉투에 적어</b> 두면 나중에 돈과 장부를 맞추기 쉽습니다.</li>
-        <li>틀렸으면 내역에서 그 줄을 눌러 고치거나 지웁니다. 맨 끝 번호를 지우면 그 번호를 다음 봉투가 다시 씁니다. 가운데 번호를 지우면 그 번호만 비고, 이미 적은 다른 봉투 번호는 바뀌지 않습니다.</li>
+        <li>틀렸으면 내역에서 그 줄을 눌러 고치거나 지웁니다. 지우면 그 뒤 번호가 하나씩 당겨집니다. 봉투에 이미 번호를 적었다면 봉투의 번호도 함께 고쳐 주세요.</li>
         <li>기기 두 대로 나눠 받으면 번호가 기기마다 1번부터 시작합니다. 봉투에 ‘신랑 3’, ‘신부 3’처럼 적어 구분하세요.</li>
         <li>손님이 화면을 볼 수 있는 자리라면 합계 칸의 <b>금액 가리기</b>를 눌러 두세요. 합계와 내역의 금액이 모두 가려집니다(정산·고치기 화면 제외).</li>
         <li>파일 내려받기가 안 되는 기기에서는 <b>명단 전체 복사</b>로 내용을 글로 복사해 카톡 ‘나에게 보내기’에 붙여 두세요.</li>
@@ -729,6 +729,17 @@ function cleanEntry(e){
   if(e.deleted){out.deleted=true;out.deletedAt=Number(e.deletedAt)||out.updatedAt;}
   return out;
 }
+// 봉투 번호를 빈 번호 없이 1번부터 다시 매긴다. 기기별로 따로, 지금의 번호 순서를 지킨다.
+// stamp를 주면 이 기기 내역 중 번호가 바뀐 것의 고친 시각을 그때로 적는다(다른 기기로 합칠 때 새 번호가 전해지도록).
+function compactNumbers(entries,deviceId,stamp){
+  var groups={}, changed=0;
+  entries.forEach(function(e){ if(e.deleted) return; var k=(!e.dev||e.dev===deviceId)?'':e.dev; (groups[k]=groups[k]||[]).push(e); });
+  Object.keys(groups).forEach(function(k){
+    groups[k].sort(function(a,b){ return ((a.no||0)-(b.no||0))||((a.createdAt||0)-(b.createdAt||0))||(a.id<b.id?-1:(a.id>b.id?1:0)); })
+      .forEach(function(e,i){ if(e.no!==i+1){ e.no=i+1; changed++; if(k===''&&stamp) e.updatedAt=stamp; } });
+  });
+  return changed;
+}
 function mergeEntries(local,incoming,opt){
   opt=opt||{};
   var map={}, out=local.slice(), added=0, updated=0, same=0, renumbered=0, seq=Number(opt.seq)||0, used={};
@@ -746,7 +757,7 @@ function mergeEntries(local,incoming,opt){
       map[e.id]=out.length; out.push(e); if(!e.deleted) added++;
     }else{
       var cur=out[map[e.id]];
-      if((e.updatedAt||0)>(cur.updatedAt||0)){ e.no=cur.no; out[map[e.id]]=e; updated++; } else same++;
+      if((e.updatedAt||0)>(cur.updatedAt||0)){ if(mine(cur)) e.no=cur.no; out[map[e.id]]=e; updated++; } else same++;
     }
   });
   return {entries:out,added:added,updated:updated,same:same,renumbered:renumbered,seq:seq};
@@ -788,7 +799,7 @@ function parseBulk(text){
   return out;
 }
 /*</LOGIC>*/
-if(typeof module!=='undefined'&&module.exports){ module.exports={fmt:fmt,kor:kor,manToWon:manToWon,summarize:summarize,buildSummaryText:buildSummaryText,buildCSV:buildCSV,buildXlsx:buildXlsx,mergeEntries:mergeEntries,parseBulk:parseBulk,buildListText:buildListText,normDigits:normDigits,crc32:crc32,amountBuckets:amountBuckets,fileBase:fileBase,cleanEntry:cleanEntry}; return; }
+if(typeof module!=='undefined'&&module.exports){ module.exports={fmt:fmt,kor:kor,manToWon:manToWon,summarize:summarize,buildSummaryText:buildSummaryText,buildCSV:buildCSV,buildXlsx:buildXlsx,mergeEntries:mergeEntries,parseBulk:parseBulk,buildListText:buildListText,normDigits:normDigits,crc32:crc32,amountBuckets:amountBuckets,fileBase:fileBase,cleanEntry:cleanEntry,compactNumbers:compactNumbers}; return; }
 
 // ---------- 화면 ----------
 var KEY='chukui-ledger-v1';
@@ -814,6 +825,7 @@ function migrate(s){
   meta.defaultTickets=0;
   var entries=(Array.isArray(s.entries)?s.entries:[]).map(cleanEntry).filter(Boolean);
   var deviceId=s.deviceId||d.deviceId;
+  compactNumbers(entries,deviceId,0);
   var maxNo=0; entries.forEach(function(e){ if(!e.deleted&&(!e.dev||e.dev===deviceId)){ if(e.no>maxNo) maxNo=e.no; } });
   var settle=d.settle;
   if(s.settle&&typeof s.settle==='object'){
@@ -969,7 +981,7 @@ function rowHTML(e,opt){
   sub.push(hm(e.createdAt));
   var amt=state.meta.hideTotals?'<div class="amt zero amt-hidden">●●●</div>':(e.amount?('<div class="amt num">'+fmt(e.amount)+'<small>원</small></div>'):'<div class="amt zero">봉투 없음</div>');
   return '<li class="row" data-id="'+esc(e.id)+'" tabindex="0" role="button">'+
-    '<span class="no num">'+e.no+'</span>'+
+    '<span class="no num">'+(e.deleted?'–':e.no)+'</span>'+
     '<div class="who"><div class="n">'+esc(e.name)+'</div><div class="sub">'+sideBadge(e.side)+(e.method==='transfer'?'<span class="badge tr">이체</span>':'')+(e.dev&&e.dev!==state.deviceId?'<span class="badge ext">다른 기기</span>':'')+'<span class="tx">'+sub.join(' · ')+'</span></div></div>'+
     (opt.restore?'<button class="btn" type="button" data-restore="'+esc(e.id)+'">되살리기</button>':amt)+'</li>';
 }
@@ -1163,16 +1175,22 @@ function submitEntry(){
     if(window.matchMedia('(max-width:899px)').matches){ try{ var top=$('#formCard').getBoundingClientRect().top+window.pageYOffset-64; window.scrollTo(0,Math.max(0,top)); }catch(err){} }
   }).catch(function(){ submitting=false; });
 }
-// 다음 봉투 번호 = 이 기기에 남아 있는 내역 중 가장 큰 번호 + 1 (지운 내역의 번호는 다시 쓴다)
+// 남아 있는 내역의 번호를 1번부터 빈 번호 없이 당기고, 다음 봉투 번호 = 남은 건수 + 1
+function isMine(e){ return !e.dev||e.dev===state.deviceId; }
 function fixSeq(){
-  var maxNo=0; state.entries.forEach(function(e){ if(!e.deleted&&(!e.dev||e.dev===state.deviceId)&&e.no>maxNo) maxNo=e.no; });
+  compactNumbers(state.entries,state.deviceId,Date.now());
+  var maxNo=0; state.entries.forEach(function(e){ if(!e.deleted&&isMine(e)&&e.no>maxNo) maxNo=e.no; });
   state.seq=maxNo+1;
 }
+// 이 번호보다 뒤에 있는(이 기기의) 남은 내역 수
+function laterCount(e){ return isMine(e)?state.entries.filter(function(x){return x!==e&&!x.deleted&&isMine(x)&&x.no>e.no;}).length:0; }
+function pulledMsg(k){ return k?'. 뒤 번호 '+k+'건을 하나씩 당겼습니다 — 봉투에 적은 번호도 고쳐 주세요':''; }
 function undoAdd(id){
   var e=state.entries.find(function(x){return x.id===id;}); if(!e||e.deleted) return;
+  var no=e.no, k=laterCount(e);
   e.deleted=true; e.deletedAt=e.updatedAt=Date.now(); fixSeq();
   lastAddedId=null; touch(); save(); renderAll();
-  toast(e.no+'번 '+e.name+' 입력을 취소했습니다',{action:'되살리기',onAction:function(){ restore(e.id); }});
+  toast(no+'번 '+e.name+' 입력을 취소했습니다'+pulledMsg(k),{action:'되살리기',onAction:function(){ restore(e.id); },ms:k?10000:undefined});
 }
 function dupCheck(){
   var name=$('#f_name').value.trim().replace(/\s+/g,' '), box=$('#dupHint');
@@ -1220,17 +1238,21 @@ function openEdit(id){
   });
   $('#edDel',sheet).addEventListener('click',function(){
     var c=current(); if(!c) return;
+    var no=c.no, k=laterCount(c);
     c.deleted=true; c.deletedAt=c.updatedAt=Date.now(); fixSeq(); if(lastAddedId===c.id) lastAddedId=null; touch(); save(); closeModal(); renderAll();
-    toast(c.no+'번 '+c.name+' 지웠습니다',{action:'되살리기',onAction:function(){ restore(c.id); }});
+    toast(no+'번 '+c.name+' 지웠습니다'+pulledMsg(k),{action:'되살리기',onAction:function(){ restore(c.id); },ms:k?10000:undefined});
   });
 }
 function restore(id){
   var e=state.entries.find(function(x){return x.id===id;}); if(!e) return;
-  var mine=!e.dev||e.dev===state.deviceId, oldNo=e.no;
-  var clash=state.entries.some(function(x){return x!==e&&!x.deleted&&x.no===e.no&&(!x.dev||x.dev===state.deviceId);});
-  if(mine&&clash){ fixSeq(); e.no=state.seq; }
+  if(!e.deleted) return;
+  if(isMine(e)){
+    var before=state.entries.filter(function(x){return x!==e&&!x.deleted&&isMine(x)&&(x.createdAt||0)<=(e.createdAt||0);}).length;
+    e.no=before+0.5;
+  }
   delete e.deleted; delete e.deletedAt; e.updatedAt=Date.now(); fixSeq(); touch(); save(); renderAll();
-  toast(e.no!==oldNo?('되살렸습니다. '+oldNo+'번은 다른 봉투가 쓰고 있어 '+e.no+'번으로 바꿨습니다. 봉투에 적은 번호도 고쳐 주세요.'):(e.no+'번을 되살렸습니다'),{ms:e.no!==oldNo?8000:undefined});
+  var k=laterCount(e);
+  toast(e.no+'번으로 되살렸습니다'+(k?'. 뒤 번호 '+k+'건이 하나씩 밀렸습니다 — 봉투에 적은 번호도 고쳐 주세요':''),{ms:k?10000:undefined});
 }
 
 // ----- 내보내기 -----
