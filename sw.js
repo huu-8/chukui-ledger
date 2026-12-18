@@ -1,6 +1,6 @@
 // 한 번 열어 둔 뒤에는 인터넷이 끊기거나 느려도 화면이 다시 열리게 한다.
 // 인터넷이 되면 새 화면을 받아 오고, 3초 안에 못 받으면 넣어 둔 화면을 바로 보여 준다.
-const CACHE = 'chukui-ledger-v2';
+const CACHE = 'chukui-ledger-v3';
 const PAGE = 'index.html';
 
 // 주소가 다른 곳으로 넘겨진(redirect) 응답은 화면 이동 요청에 그대로 못 쓰므로 새 응답으로 다시 싼다.
@@ -38,11 +38,12 @@ self.addEventListener('fetch', (e) => {
       c.match(req, { ignoreSearch: true }).then((r) => r || (isPage ? c.match(PAGE) : undefined))
     );
 
-  const fromNet = fetch(req).then(async (res) => {
+  // 화면은 브라우저가 따로 넣어 둔 옛 판을 쓰지 않고, 열 때마다 서버에 새 판이 있는지 확인한다.
+  const fromNet = (isPage ? fetch(req.url, { cache: 'no-cache' }) : fetch(req)).then(async (res) => {
+    if (isPage) res = await plain(res);
     if (res && res.ok) {
-      const copy = await plain(res.clone());
       const c = await caches.open(CACHE);
-      await c.put(isPage ? PAGE : req, copy);
+      await c.put(isPage ? PAGE : req, res.clone());
     }
     return res;
   });
