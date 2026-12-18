@@ -286,7 +286,7 @@ ol.how li{margin-bottom:4px}
   <section class="panel" id="panelForm">
     <div class="card" id="formCard">
       <h2>새 봉투 <span class="nextno"><small>이번 봉투</small><span class="num" id="nextNo">1</span><small style="margin:0 0 0 1px">번</small></span></h2>
-      <div id="seqResetRow" hidden style="text-align:right;margin:-8px 0 4px"><button type="button" class="linkbtn" id="seqResetBtn">번호를 1번부터 다시 시작</button></div>
+      <div id="seqResetRow" hidden style="text-align:right;margin:-8px 0 4px"><button type="button" class="linkbtn" id="seqResetBtn">초기화 (모두 지우고 1번부터)</button></div>
       <div id="lastSaved"></div>
       <div class="field">
         <label for="f_name">이름</label>
@@ -1000,7 +1000,7 @@ function renderTotals(){
 function renderFormMeta(){
   $('#nextNo').textContent=String(state.seq);
   var nudge=$('#backupNudge'), n=live(state.entries).length, ch=state.changes||0;
-  $('#seqResetRow').hidden=!(n===0&&state.seq>1);
+  $('#seqResetRow').hidden=!n;
   if(n>=10&&ch>=10){ nudge.hidden=false; $('#backupNudgeText').textContent=(state.lastBackupAt?'마지막으로 파일을 내보낸 뒤 '+ch+'번 바뀌었습니다.':'아직 파일로 내보낸 적이 없습니다 ('+n+'건).'); }
   else nudge.hidden=true;
   var box=$('#lastSaved'), e=lastAddedId&&state.entries.find(function(x){return x.id===lastAddedId&&!x.deleted;});
