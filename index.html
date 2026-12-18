@@ -305,9 +305,6 @@ ol.how li{margin-bottom:4px}
         <span class="lab">어느 쪽 손님</span>
         <div class="seg side" data-name="side"><button type="button" data-v="groom">신랑측</button><button type="button" data-v="bride">신부측</button><button type="button" data-v="none">미구분</button></div>
       </div>
-      <div class="field">
-        <span class="lab" style="display:block;font-size:13.5px;font-weight:650;margin-bottom:6px">답례품</span><div class="stepper" data-name="gifts" style="max-width:190px"><button type="button" data-d="-1" aria-label="답례품 줄이기">−</button><output class="num">0</output><button type="button" data-d="1" aria-label="답례품 늘리기">+</button></div>
-      </div>
       <details class="extra" id="extra">
         <summary>더 적기 (관계 · 메모 · 계좌이체)</summary>
         <div class="field">
@@ -541,12 +538,11 @@ function buildSummaryText(state){
     L.push(line);
   });
   if(s.all.transferCount) L.push('현금 '+fmt(s.all.cash)+'원 ('+s.all.cashCount+'건) · 계좌이체 '+fmt(s.all.transfer)+'원 ('+s.all.transferCount+'건)');
-  if(s.all.gifts) L.push('답례품 '+s.all.gifts+'개');
   return L.join('\n');
 }
-var COLS=['번호','이름','측','금액','받은 방법','답례품','관계','메모','입력 시각','받은 기기'];
+var COLS=['번호','이름','측','금액','받은 방법','관계','메모','입력 시각','받은 기기'];
 function rowOf(e,deviceId){
-  return [e.no, e.name||'', SIDES[e.side]||'미구분', e.amount||0, METHODS[e.method]||'현금', e.gifts||0, e.relation||'', e.memo||'', tsText(e.createdAt), (deviceId&&e.dev&&e.dev!==deviceId)?'다른 기기':''];
+  return [e.no, e.name||'', SIDES[e.side]||'미구분', e.amount||0, METHODS[e.method]||'현금', e.relation||'', e.memo||'', tsText(e.createdAt), (deviceId&&e.dev&&e.dev!==deviceId)?'다른 기기':''];
 }
 function exportOrder(entries){
   var order={groom:0,bride:1,none:2};
@@ -566,9 +562,9 @@ function buildCSV(state){
 }
 // 어떤 브라우저에서도 되는 내보내기: 명단 전체를 글자로 (탭 구분 — 엑셀·메모장에 붙여넣기 가능)
 function buildListText(state){
-  var L=[buildSummaryText(state),'',COLS.slice(0,8).join('\t')];
+  var L=[buildSummaryText(state),'',COLS.slice(0,7).join('\t')];
   exportOrder(state.entries).forEach(function(e){
-    L.push(rowOf(e,state.deviceId).slice(0,8).map(function(v){return String(v).replace(/[\t\r\n]+/g,' ');}).join('\t'));
+    L.push(rowOf(e,state.deviceId).slice(0,7).map(function(v){return String(v).replace(/[\t\r\n]+/g,' ');}).join('\t'));
   });
   return L.join('\n');
 }
@@ -652,13 +648,13 @@ function summarySheetRows(state){
   rows.push(['예식일',state.meta.date||'']);
   rows.push(['내려받은 시각',tsText(Date.now())]);
   rows.push([]);
-  rows.push(['구분','건수','금액','현금','현금 건수','계좌이체','이체 건수','답례품'].map(function(h){return {v:h,s:1};}));
+  rows.push(['구분','건수','금액','현금','현금 건수','계좌이체','이체 건수'].map(function(h){return {v:h,s:1};}));
   ['groom','bride','none'].forEach(function(k){
     var t=s[k]; if(k==='none'&&!t.count) return;
-    rows.push([SIDES[k],t.count,{v:t.sum,s:2},{v:t.cash,s:2},t.cashCount,{v:t.transfer,s:2},t.transferCount,t.gifts]);
+    rows.push([SIDES[k],t.count,{v:t.sum,s:2},{v:t.cash,s:2},t.cashCount,{v:t.transfer,s:2},t.transferCount]);
   });
   var a=s.all;
-  rows.push([{v:'합계',s:4},{v:a.count,s:3},{v:a.sum,s:3},{v:a.cash,s:3},{v:a.cashCount,s:3},{v:a.transfer,s:3},{v:a.transferCount,s:3},{v:a.gifts,s:3}]);
+  rows.push([{v:'합계',s:4},{v:a.count,s:3},{v:a.sum,s:3},{v:a.cash,s:3},{v:a.cashCount,s:3},{v:a.transfer,s:3},{v:a.transferCount,s:3}]);
   rows.push([]);
   rows.push([{v:'금액별 봉투 수',s:4}]);
   rows.push(['금액','건수','소계'].map(function(h){return {v:h,s:1};}));
@@ -673,8 +669,8 @@ function amountBuckets(list){
 function buildXlsx(state){
   var enc=new TextEncoder();
   var all=exportOrder(state.entries);
-  var widths=[7,16,9,13,11,8,13,30,20,10];
-  var sheets=[{name:'요약',xml:sheetXml(summarySheetRows(state),[16,9,15,15,10,15,10,8])},
+  var widths=[7,16,9,13,11,13,30,20,10];
+  var sheets=[{name:'요약',xml:sheetXml(summarySheetRows(state),[16,9,15,15,10,15,10])},
               {name:'전체',xml:sheetXml(dataSheetRows(all,state.deviceId),widths,{freeze:true,filter:true})}];
   ['groom','bride','none'].forEach(function(k){
     var l=all.filter(function(e){return e.side===k;}).sort(byNo);
@@ -958,7 +954,6 @@ function rowHTML(e,opt){
   var sub=[];
   if(e.relation) sub.push(esc(e.relation));
   if(e.memo) sub.push(esc(e.memo));
-  if(e.gifts) sub.push('답례품 '+e.gifts);
   sub.push(hm(e.createdAt));
   var amt=state.meta.hideTotals?'<div class="amt zero amt-hidden">●●●</div>':(e.amount?('<div class="amt num">'+fmt(e.amount)+'<small>원</small></div>'):'<div class="amt zero">봉투 없음</div>');
   return '<li class="row" data-id="'+esc(e.id)+'" tabindex="0" role="button">'+
@@ -969,7 +964,7 @@ function rowHTML(e,opt){
 function renderTotals(){
   var s=summarize(state.entries), hide=!!state.meta.hideTotals;
   function card(cls,label,t,dot){
-    return '<div class="tot '+cls+'"><div class="lb">'+(dot?'<i style="background:'+dot+'"></i>':'')+label+(cls==='main'?'<button type="button" class="eye" id="eyeBtn" aria-pressed="'+(hide?'true':'false')+'">'+(hide?'금액 보기':'금액 가리기')+'</button>':'')+'</div><div class="v num">'+(hide?'● ● ● ●':fmt(t.sum)+'<small>원</small>')+'</div><div class="s num">'+t.count+'건'+(t.zero?' (봉투 없음 '+t.zero+')':'')+(t.gifts?' · 답례품 '+t.gifts:'')+'</div></div>';
+    return '<div class="tot '+cls+'"><div class="lb">'+(dot?'<i style="background:'+dot+'"></i>':'')+label+(cls==='main'?'<button type="button" class="eye" id="eyeBtn" aria-pressed="'+(hide?'true':'false')+'">'+(hide?'금액 보기':'금액 가리기')+'</button>':'')+'</div><div class="v num">'+(hide?'● ● ● ●':fmt(t.sum)+'<small>원</small>')+'</div><div class="s num">'+t.count+'건'+(t.zero?' (봉투 없음 '+t.zero+')':'')+'</div></div>';
   }
   var h=card('main','합계',s.all)+card('','신랑측',s.groom,'var(--groom)')+card('','신부측',s.bride,'var(--bride)');
   $('#totals').innerHTML=h;
@@ -985,7 +980,7 @@ function renderFormMeta(){
   else nudge.hidden=true;
   var box=$('#lastSaved'), e=lastAddedId&&state.entries.find(function(x){return x.id===lastAddedId&&!x.deleted;});
   if(!e){ box.innerHTML='<div class="lastsaved idle">입력하면 여기에 저장된 봉투 번호가 나옵니다.<br>그 번호를 봉투에 적어 두세요.</div>'; return; }
-  box.innerHTML='<div class="lastsaved"><div class="bigno num"><small>방금 저장</small>'+e.no+'번</div><div class="t"><div class="okl">이 번호를 봉투에 적으세요</div><div class="nm"><span class="nmt">'+esc(e.name)+'</span>'+sideBadge(e.side)+(e.method==='transfer'?'<span class="badge tr">이체</span>':'')+'</div><div class="dt num">'+(state.meta.hideTotals?'<span class="amt-hidden">●●●</span>':(e.amount?fmt(e.amount)+'원':'봉투 없음'))+(e.gifts?' · 답례품 '+e.gifts:'')+'</div></div>'+
+  box.innerHTML='<div class="lastsaved"><div class="bigno num"><small>방금 저장</small>'+e.no+'번</div><div class="t"><div class="okl">이 번호를 봉투에 적으세요</div><div class="nm"><span class="nmt">'+esc(e.name)+'</span>'+sideBadge(e.side)+(e.method==='transfer'?'<span class="badge tr">이체</span>':'')+'</div><div class="dt num">'+(state.meta.hideTotals?'<span class="amt-hidden">●●●</span>':(e.amount?fmt(e.amount)+'원':'봉투 없음'))+'</div></div>'+
     '<div class="acts"><button type="button" id="lsEdit">고치기</button><button type="button" id="lsUndo">입력 취소</button></div></div>';
   $('#lsEdit').addEventListener('click',function(){ openEdit(e.id); });
   $('#lsUndo').addEventListener('click',function(){ undoAdd(e.id); });
@@ -1055,11 +1050,11 @@ function renderCashResult(){
 }
 function renderSettle(){
   var s=summarize(state.entries);
-  var h='<thead><tr><th>구분</th><th>건수</th><th>금액</th><th>현금</th><th>계좌이체</th><th>답례품</th></tr></thead><tbody>';
+  var h='<thead><tr><th>구분</th><th>건수</th><th>금액</th><th>현금</th><th>계좌이체</th></tr></thead><tbody>';
   ['groom','bride','none'].forEach(function(k){ var t=s[k]; if(k==='none'&&!t.count) return;
-    h+='<tr><td>'+sideBadge(k)+'</td><td>'+t.count+'</td><td><b>'+fmt(t.sum)+'</b></td><td>'+fmt(t.cash)+'</td><td>'+fmt(t.transfer)+'</td><td>'+t.gifts+'</td></tr>'; });
+    h+='<tr><td>'+sideBadge(k)+'</td><td>'+t.count+'</td><td><b>'+fmt(t.sum)+'</b></td><td>'+fmt(t.cash)+'</td><td>'+fmt(t.transfer)+'</td></tr>'; });
   var a=s.all;
-  h+='</tbody><tfoot><tr><td>합계</td><td>'+a.count+'</td><td>'+fmt(a.sum)+'</td><td>'+fmt(a.cash)+'</td><td>'+fmt(a.transfer)+'</td><td>'+a.gifts+'</td></tr></tfoot>';
+  h+='</tbody><tfoot><tr><td>합계</td><td>'+a.count+'</td><td>'+fmt(a.sum)+'</td><td>'+fmt(a.cash)+'</td><td>'+fmt(a.transfer)+'</td></tr></tfoot>';
   $('#sumTable').innerHTML=h;
 
   var c=state.settle.cash[ui.cashScope]||{};
@@ -1143,7 +1138,7 @@ function submitEntry(){
     submitting=false;
     if(!ok){ (name?$('#f_man'):$('#f_name')).focus(); return; }
     var now=Date.now();
-    var e={id:uid(),no:state.seq++,name:name||'(이름 없음)',amount:form.amount,side:form.side,method:form.method,tickets:0,gifts:form.gifts,relation:form.relation||'',memo:$('#f_memo').value.trim(),createdAt:now,updatedAt:now,dev:state.deviceId};
+    var e={id:uid(),no:state.seq++,name:name||'(이름 없음)',amount:form.amount,side:form.side,method:form.method,tickets:0,gifts:0,relation:form.relation||'',memo:$('#f_memo').value.trim(),createdAt:now,updatedAt:now,dev:state.deviceId};
     state.entries.push(e); touch(); save();
     lastAddedId=e.id;
     clearTimeout(toastTimer); toastEl.hidden=true;
@@ -1178,7 +1173,6 @@ function openEdit(id){
     '<div class="field"><label for="e_name">이름</label><input class="inp" id="e_name" type="text" autocomplete="off" maxlength="40" value="'+esc(e.name==='(이름 없음)'?'':e.name)+'"></div>'+
     '<div class="field"><span class="lab">금액</span><div class="amt-chips">'+chipsHTML()+'</div><div class="amt-direct"><input class="inp man-input" type="text" inputmode="decimal" maxlength="9" autocomplete="off" placeholder="바꿀 금액" aria-label="바꿀 금액 (만원 단위)"><span class="unit">만원</span><span class="won-out num"></span></div></div>'+
     '<div class="field"><span class="lab">어느 쪽 손님</span><div class="seg side" data-name="side"><button type="button" data-v="groom">신랑측</button><button type="button" data-v="bride">신부측</button><button type="button" data-v="none">미구분</button></div></div>'+
-    '<div class="field"><span class="lab" style="display:block;font-size:13.5px;font-weight:650;margin-bottom:6px">답례품</span><div class="stepper" data-name="gifts" style="max-width:190px"><button type="button" data-d="-1">−</button><output class="num"></output><button type="button" data-d="1">+</button></div></div>'+
     '<div class="field"><span class="lab">관계</span><div class="seg wrapchips" data-name="relation" data-toggle="1">'+relButtons()+'</div></div>'+
     '<div class="field"><span class="lab">받은 방법</span><div class="seg" data-name="method"><button type="button" data-v="cash">현금 봉투</button><button type="button" data-v="transfer">계좌이체</button></div></div>'+
     '<div class="field"><label for="e_memo">메모</label><input class="inp sm" id="e_memo" type="text" autocomplete="off" maxlength="80" value="'+esc(e.memo||'')+'"></div>'+
@@ -1281,9 +1275,9 @@ function shareXlsx(){
 function printLedger(){
   var s=summarize(state.entries), c=coupleText(state.meta);
   var h='<h1>축의금 장부'+(c?' — '+esc(c):'')+'</h1><p>'+(state.meta.date?'예식일 '+esc(state.meta.date)+' · ':'')+'출력 '+esc(tsText(Date.now()))+'</p>';
-  h+='<table><thead><tr><th>구분</th><th class="r">건수</th><th class="r">금액</th><th class="r">현금</th><th class="r">계좌이체</th><th class="r">답례품</th></tr></thead><tbody>';
+  h+='<table><thead><tr><th>구분</th><th class="r">건수</th><th class="r">금액</th><th class="r">현금</th><th class="r">계좌이체</th></tr></thead><tbody>';
   ['groom','bride','none','all'].forEach(function(k){ var t=s[k]; if(k==='none'&&!t.count) return;
-    h+='<tr><td>'+(k==='all'?'<b>합계</b>':SIDES[k])+'</td><td class="r">'+t.count+'</td><td class="r">'+fmt(t.sum)+'</td><td class="r">'+fmt(t.cash)+'</td><td class="r">'+fmt(t.transfer)+'</td><td class="r">'+t.gifts+'</td></tr>'; });
+    h+='<tr><td>'+(k==='all'?'<b>합계</b>':SIDES[k])+'</td><td class="r">'+t.count+'</td><td class="r">'+fmt(t.sum)+'</td><td class="r">'+fmt(t.cash)+'</td><td class="r">'+fmt(t.transfer)+'</td></tr>'; });
   h+='</tbody></table>';
   ['groom','bride','none'].forEach(function(k){
     var l=live(state.entries).filter(function(e){return e.side===k;}).sort(byNo); if(!l.length) return;
