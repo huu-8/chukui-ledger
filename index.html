@@ -286,6 +286,7 @@ ol.how li{margin-bottom:4px}
   <section class="panel" id="panelForm">
     <div class="card" id="formCard">
       <h2>새 봉투 <span class="nextno"><small>이번 봉투</small><span class="num" id="nextNo">1</span><small style="margin:0 0 0 1px">번</small></span></h2>
+      <div id="seqResetRow" hidden style="text-align:right;margin:-8px 0 4px"><button type="button" class="linkbtn" id="seqResetBtn">번호를 1번부터 다시 시작</button></div>
       <div id="lastSaved"></div>
       <div class="field">
         <label for="f_name">이름</label>
@@ -376,7 +377,7 @@ ol.how li{margin-bottom:4px}
   <section class="panel" id="panelMore">
     <div class="card">
       <h2>내보내기</h2>
-      <p class="desc">예식이 끝나면 꼭 엑셀과 백업 파일을 받아 두세요.</p>
+      <p class="desc">예식이 끝나면 꼭 엑셀과 백업 파일을 받아 두세요. 엑셀은 첫 시트에 이름 명단이 나오고, 아래 탭에 요약·신랑측·신부측이 있습니다.</p>
       <div class="grid2">
         <button class="btn dark" type="button" data-act="xlsx">엑셀 받기</button>
         <button class="btn" type="button" data-act="json">백업 파일 받기</button>
@@ -431,8 +432,11 @@ ol.how li{margin-bottom:4px}
     </div>
     <div class="card">
       <h2>처음부터 다시</h2>
-      <p class="desc">입력한 내역을 모두 지웁니다. 지우기 전에 백업 파일을 내보내고, 바로 되돌릴 수 있게 한 벌을 남겨 둡니다.</p>
-      <button class="btn danger" type="button" data-act="wipe">전체 삭제</button>
+      <p class="desc">시험으로 넣어 본 것을 지우고 <b>봉투 번호를 1번부터</b> 다시 시작합니다. 내역이 남아 있으면 먼저 백업 파일을 내보내고, 바로 되돌릴 수 있게 한 벌을 남겨 둡니다.</p>
+      <div class="grid2">
+        <button class="btn" type="button" data-act="seqreset">번호 1번부터 다시</button>
+        <button class="btn danger" type="button" data-act="wipe">전체 삭제</button>
+      </div>
     </div>
   </section>
 </main>
@@ -628,7 +632,8 @@ function sheetXml(rows,widths,opt){
     x+='</row>';
   });
   x+='</sheetData>';
-  if(opt.filter&&rows.length>1) x+='<autoFilter ref="A1:'+colName(rows[0].length-1)+rows.length+'"/>';
+  var fr=opt.filterRows||rows.length;
+  if(opt.filter&&fr>1) x+='<autoFilter ref="A1:'+colName(rows[0].length-1)+fr+'"/>';
   x+='</worksheet>';
   return x;
 }
@@ -639,6 +644,12 @@ function dataSheetRows(list,deviceId){
     r[3]={v:r[3],s:2};
     rows.push(r);
   });
+  rows.dataRows=rows.length;
+  if(list.length){
+    var sum=0; list.forEach(function(e){ sum+=e.amount||0; });
+    rows.push([]);
+    rows.push([{v:'합계',s:4},{v:list.length+'건',s:4},'',{v:sum,s:3}]);
+  }
   return rows;
 }
 function summarySheetRows(state){
@@ -670,12 +681,13 @@ function buildXlsx(state){
   var enc=new TextEncoder();
   var all=exportOrder(state.entries);
   var widths=[7,16,9,13,11,13,30,20,10];
-  var sheets=[{name:'요약',xml:sheetXml(summarySheetRows(state),[16,9,15,15,10,15,10])},
-              {name:'전체',xml:sheetXml(dataSheetRows(all,state.deviceId),widths,{freeze:true,filter:true})}];
+  function listSheet(name,list){ var rows=dataSheetRows(list,state.deviceId); return {name:name,xml:sheetXml(rows,widths,{freeze:true,filter:true,filterRows:rows.dataRows})}; }
+  var sheets=[listSheet('전체',all),
+              {name:'요약',xml:sheetXml(summarySheetRows(state),[16,9,15,15,10,15,10])}];
   ['groom','bride','none'].forEach(function(k){
     var l=all.filter(function(e){return e.side===k;}).sort(byNo);
     if(k==='none'&&!l.length) return;
-    sheets.push({name:SIDES[k],xml:sheetXml(dataSheetRows(l,state.deviceId),widths,{freeze:true,filter:true})});
+    sheets.push(listSheet(SIDES[k],l));
   });
   var head='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
   var ct=head+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+
@@ -976,6 +988,7 @@ function renderTotals(){
 function renderFormMeta(){
   $('#nextNo').textContent=String(state.seq);
   var nudge=$('#backupNudge'), n=live(state.entries).length, ch=state.changes||0;
+  $('#seqResetRow').hidden=!(n===0&&state.seq>1);
   if(n>=10&&ch>=10){ nudge.hidden=false; $('#backupNudgeText').textContent=(state.lastBackupAt?'마지막으로 파일을 내보낸 뒤 '+ch+'번 바뀌었습니다.':'아직 파일로 내보낸 적이 없습니다 ('+n+'건).'); }
   else nudge.hidden=true;
   var box=$('#lastSaved'), e=lastAddedId&&state.entries.find(function(x){return x.id===lastAddedId&&!x.deleted;});
@@ -1373,7 +1386,7 @@ function bulkDialog(){
 function wipeAll(){
   var n=state.entries.length;
   if(!n){ toast('지울 내역이 없습니다'); return; }
-  confirmBox('전체 삭제','입력한 '+live(state.entries).length+'건을 모두 지웁니다.\n지우기 전에 백업 파일을 내보내고, 이 기기 안에도 지우기 전 상태를 한 벌 남겨 둡니다.\n\n계속하려면 아래에 "삭제"라고 적어 주세요.','모두 지우기',{danger:true,typeWord:'삭제',cancelLabel:'취소'}).then(function(ok){
+  confirmBox('전체 삭제','입력한 '+live(state.entries).length+'건을 모두 지우고 봉투 번호를 1번부터 다시 시작합니다.\n지우기 전에 백업 파일을 내보내고, 이 기기 안에도 지우기 전 상태를 한 벌 남겨 둡니다.\n\n계속하려면 아래에 "삭제"라고 적어 주세요.','모두 지우기',{danger:true,typeWord:'삭제',cancelLabel:'취소'}).then(function(ok){
     if(!ok) return;
     keepUndo('전체 삭제');
     backupJson(true);
@@ -1381,6 +1394,20 @@ function wipeAll(){
     state=defaultState(); state.meta=meta; state.deviceId=dev; lastAddedId=null;
     bindMetaAgain(); save(); resetForm(); renderAll(); setView('entry');
     toast('모두 지웠습니다',{action:'되돌리기',onAction:undoLast,ms:12000});
+  });
+}
+function resetSeq(){
+  var n=live(state.entries).length, trash=state.entries.length-n;
+  if(n){ wipeAll(); return; }
+  if(state.seq<=1&&!trash){ toast('이미 1번부터입니다'); return; }
+  confirmBox('번호 1번부터 다시','남아 있는 내역이 없습니다. 봉투 번호를 1번부터 다시 시작합니다.'+(trash?'\n지운 항목 '+trash+'건도 함께 비웁니다.':''),'1번부터 다시',{cancelLabel:'취소'}).then(function(ok){
+    if(!ok) return;
+    if(live(state.entries).length){ toast('그 사이 내역이 생겨 번호를 바꾸지 않았습니다',{bad:true}); return; }
+    keepUndo('번호 1번부터 다시');
+    var meta=state.meta, dev=state.deviceId;
+    state=defaultState(); state.meta=meta; state.deviceId=dev; lastAddedId=null;
+    bindMetaAgain(); save(); resetForm(); renderAll(); setView('entry');
+    toast('봉투 번호를 1번부터 다시 시작합니다',{action:'되돌리기',onAction:undoLast,ms:9000});
   });
 }
 function act(name){
@@ -1394,6 +1421,7 @@ function act(name){
   else if(name==='import') $('#fileInput').click();
   else if(name==='bulk') bulkDialog();
   else if(name==='wipe') wipeAll();
+  else if(name==='seqreset') resetSeq();
   else if(name==='undo') askUndo();
 }
 
@@ -1486,6 +1514,7 @@ function boot(){
   ['groom','bride','date'].forEach(function(k){ $('#m_'+k).addEventListener('input',function(){ state.meta[k]=$('#m_'+k).value.trim(); save(); renderTotals(); }); });
   $('#m_wake').addEventListener('change',function(){ state.meta.wake=$('#m_wake').checked; save(); applyWake(); if(state.meta.wake&&!('wakeLock' in navigator)) toast('이 브라우저는 화면 꺼짐 막기를 지원하지 않습니다'); });
   $('#panelMore').addEventListener('click',function(ev){ var b=ev.target.closest('[data-act]'); if(b) act(b.dataset.act); });
+  $('#seqResetBtn').addEventListener('click',resetSeq);
   $('#fileInput').addEventListener('change',function(){ var f=this.files&&this.files[0]; this.value=''; if(f) importFile(f); });
   $('#btnExportTop').addEventListener('click',exportMenu);
 
